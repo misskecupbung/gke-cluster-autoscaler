@@ -12,6 +12,15 @@ This Terraform configuration creates a GKE Standard cluster with Cluster Autosca
 
 ## Architecture
 
+## Resources Created
+
+| Resource | Type | Description |
+|----------|------|-------------|
+| `google_compute_network.vpc` | VPC Network | Custom VPC for the GKE cluster |
+| `google_compute_subnetwork.subnet` | Subnet | Subnet with secondary ranges for pods and services |
+| `google_container_cluster.primary` | GKE Cluster | GKE Standard cluster with Workload Identity |
+| `google_container_node_pool.primary_nodes` | Node Pool | Node pool with Cluster Autoscaler enabled (min: 1, max: 5) |
+
 ## Prerequisites
 
 1. [Terraform](https://www.terraform.io/downloads.html) >= 1.0
@@ -23,26 +32,34 @@ This Terraform configuration creates a GKE Standard cluster with Cluster Autosca
 
 ## Setup
 
-### 1. Set Environment Variables
+### 1. Authenticate with Google Cloud
+
+```bash
+gcloud auth login
+gcloud auth application-default login
+```
+
+### 2. Set Environment Variables
 
 Make sure you have a Google Cloud project and billing is enabled.
 
 Set your `PROJECT_ID` and `REGION` environment variables:
 
 ```bash
-export PROJECT_ID=$(gcloud config get-value project)
-export REGION=us-central1
-echo "Project: $PROJECT_ID, Region: $REGION"
+PROJECT_ID=your-project-id
+REGION=us-central1
+gcloud config set project $PROJECT_ID
+gcloud config set compute/region $REGION
 ```
 
-### 2. Enable Required APIs
+### 3. Enable Required APIs
 
 ```bash
-gcloud services enable container.googleapis.com
-gcloud services enable compute.googleapis.com
+gcloud services enable container.googleapis.com \
+                       compute.googleapis.com
 ```
 
-### 3. Configure Remote State (Optional)
+### 4. Configure Remote State (Optional)
 
 Create a GCS bucket to store Terraform state:
 
@@ -89,8 +106,8 @@ terraform init
 ### 3. Plan and Apply
 
 ```bash
-terraform plan
-terraform apply
+terraform plan -var-file="terraform.tfvars"
+terraform apply -var-file="terraform.tfvars"
 ```
 
 ### 4. Get Cluster Credentials
@@ -101,51 +118,12 @@ gcloud container clusters get-credentials gke-autoscaler-demo \
   --project $PROJECT_ID
 ```
 
-## Testing Cluster Autoscaler
-
-Deploy a sample workload to test autoscaling:
-
-```yaml
-# test-deployment.yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: nginx-autoscale-test
-spec:
-  replicas: 20
-  selector:
-    matchLabels:
-      app: nginx
-  template:
-    metadata:
-      labels:
-        app: nginx
-    spec:
-      containers:
-      - name: nginx
-        image: nginx:latest
-        resources:
-          requests:
-            cpu: "500m"
-            memory: "512Mi"
-```
-
-Apply the deployment:
+### 5. Check Node Pool Status
 
 ```bash
-kubectl apply -f test-deployment.yaml
-```
-
-Watch the nodes scale up:
-
-```bash
-kubectl get nodes -w
-```
-
-Scale down to test scale-in:
-
-```bash
-kubectl scale deployment nginx-autoscale-test --replicas=1
+gcloud container node-pools describe gke-autoscaler-demo-node-pool \
+  --cluster=gke-autoscaler-demo \
+  --zone=us-central1-a
 ```
 
 ## Autoscaler Configuration
@@ -160,36 +138,13 @@ kubectl scale deployment nginx-autoscale-test --replicas=1
 ## Cleanup
 
 ```bash
-terraform destroy
+terraform destroy -var-file="terraform.tfvars"
 ```
 
-## Cost Estimation
-
-- **GKE Cluster Management Fee**: $0.10/hour (~$73/month)
-- **Node Costs**: Depends on machine type and count
-  - e2-medium: ~$24/month per node
-- **Network**: Egress charges may apply
-
-## Troubleshooting
-
-### Check Autoscaler Status
+If you created a GCS bucket for remote state, delete it:
 
 ```bash
-kubectl describe configmap cluster-autoscaler-status -n kube-system
-```
-
-### View Autoscaler Logs
-
-```bash
-kubectl logs -l app=cluster-autoscaler -n kube-system
-```
-
-### Check Node Pool Status
-
-```bash
-gcloud container node-pools describe gke-autoscaler-demo-node-pool \
-  --cluster=gke-autoscaler-demo \
-  --zone=us-central1-a
+gsutil rm -r gs://${PROJECT_ID}-terraform-state
 ```
 
 ## References
