@@ -1,0 +1,26 @@
+# Example terraform.tfvars file
+# Copy this file to terraform.tfvars and update with your values
+
+project_id = "your-gcp-project-id"
+region     = "us-central1"
+zone       = "us-central1-a"
+
+cluster_name = "gke-autoscaler-demo"
+environment  = "dev"
+
+# Network Configuration
+subnet_cidr   = "10.0.0.0/24"
+pods_cidr     = "10.1.0.0/16"
+services_cidr = "10.2.0.0/20"
+
+# Node Pool Configuration
+machine_type = "e2-medium"
+disk_size_gb = 50
+
+# Autoscaler Configuration
+initial_node_count = 1
+min_node_count     = 1
+max_node_count     = 5
+
+# GKE Configuration
+release_channel = "REGULAR"
